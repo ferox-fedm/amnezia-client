@@ -216,6 +216,17 @@ bool Utils::processIsRunning(const QString &fileName, const bool fullFlag)
 bool Utils::killProcessByName(const QString &name)
 {
     qDebug().noquote() << "Kill process" << name;
+
+    // Callers pass either a bare image name ("tun2socks.exe") or a full path
+    // (IpcServerProcess passes Utils::permittedProcessPath(), e.g.
+    // "C:/Program Files/AmneziaVPN/tun2socks.exe"). Process listings and pkill
+    // both match on the image name only, so normalise to the last path component.
+    QString fileName = name;
+    const int lastSeparator = qMax(fileName.lastIndexOf(QLatin1Char('/')),
+                                   fileName.lastIndexOf(QLatin1Char('\\')));
+    if (lastSeparator >= 0)
+        fileName = fileName.mid(lastSeparator + 1);
+
 #ifdef Q_OS_WIN
     HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (hSnapshot == INVALID_HANDLE_VALUE)
@@ -230,7 +241,7 @@ bool Utils::killProcessByName(const QString &name)
         do {
             QString exeFile = QString::fromWCharArray(pe32.szExeFile);
 
-            if (exeFile.compare(name, Qt::CaseInsensitive) == 0) {
+            if (exeFile.compare(fileName, Qt::CaseInsensitive) == 0) {
                 HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, pe32.th32ProcessID);
                 if (hProcess != NULL) {
                     if (TerminateProcess(hProcess, 0)) {
@@ -253,7 +264,7 @@ bool Utils::killProcessByName(const QString &name)
 #elif defined Q_OS_IOS || defined(Q_OS_ANDROID)
     return false;
 #else
-    return QProcess::execute("pkill", { name }) == 0;
+    return QProcess::execute("pkill", { fileName }) == 0;
 #endif
 }
 
